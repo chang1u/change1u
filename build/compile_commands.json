@@ -1,0 +1,26 @@
+[
+{
+  "directory": "/home/luchang/week2_template/build",
+  "command": "/usr/bin/g++ -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP  -g -o CMakeFiles/breakout_week2.dir/main.cpp.o -c /home/luchang/week2_template/main.cpp",
+  "file": "/home/luchang/week2_template/main.cpp",
+  "output": "CMakeFiles/breakout_week2.dir/main.cpp.o"
+},
+{
+  "directory": "/home/luchang/week2_template/build",
+  "command": "/usr/bin/g++ -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP  -g -o CMakeFiles/breakout_week2.dir/Ball.cpp.o -c /home/luchang/week2_template/Ball.cpp",
+  "file": "/home/luchang/week2_template/Ball.cpp",
+  "output": "CMakeFiles/breakout_week2.dir/Ball.cpp.o"
+},
+{
+  "directory": "/home/luchang/week2_template/build",
+  "command": "/usr/bin/g++ -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP  -g -o CMakeFiles/breakout_week2.dir/Paddle.cpp.o -c /home/luchang/week2_template/Paddle.cpp",
+  "file": "/home/luchang/week2_template/Paddle.cpp",
+  "output": "CMakeFiles/breakout_week2.dir/Paddle.cpp.o"
+},
+{
+  "directory": "/home/luchang/week2_template/build",
+  "command": "/usr/bin/g++ -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP  -g -o CMakeFiles/breakout_week2.dir/Brick.cpp.o -c /home/luchang/week2_template/Brick.cpp",
+  "file": "/home/luchang/week2_template/Brick.cpp",
+  "output": "CMakeFiles/breakout_week2.dir/Brick.cpp.o"
+}
+]

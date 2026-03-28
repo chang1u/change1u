@@ -1,0 +1,3 @@
+/home/luchang/week2_template/build/CMakeFiles/breakout_week2.dir
+/home/luchang/week2_template/build/CMakeFiles/edit_cache.dir
+/home/luchang/week2_template/build/CMakeFiles/rebuild_cache.dir
