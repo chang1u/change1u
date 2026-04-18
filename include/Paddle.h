@@ -6,6 +6,7 @@
 class Paddle {
 private:
     Rectangle rect;
+    int screenWidth;
 public:
     Paddle(float x, float y, float w, float h);
     void Draw();
@@ -15,6 +16,9 @@ public:
     float GetY() { return rect.y; }
     float GetWidth() { return rect.width; }
     float GetHeight() { return rect.height; }
+    void SetWidth(float w);
+    void SetX(float x);
+    void SetScreenWidth(int width) { screenWidth = width; }
 };
 
 #endif

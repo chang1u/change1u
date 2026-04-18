@@ -13,6 +13,9 @@ Game::Game() {
     lives = 3;
     score = 0;
     configPath = "config.json";
+    powerUpSpawnChance = 0.3f;
+    powerUpDuration = 600;
+    originalPaddleWidth = 100;
 }
 
 Game::~Game() {
@@ -35,6 +38,11 @@ void Game::LoadConfig(const std::string& path) {
     brickStartY = config["bricks"]["startY"];
     
     lives = config["game"]["initialLives"];
+    
+    if (config.contains("powerups")) {
+        powerUpSpawnChance = config["powerups"]["spawnChance"];
+        powerUpDuration = config["powerups"]["duration"];
+    }
 }
 
 void Game::InitBricks() {
@@ -49,6 +57,57 @@ void Game::InitBricks() {
             float x = startX + col * (brickWidth + brickSpacing);
             float y = brickStartY + row * (brickHeight + brickSpacing);
             bricks.emplace_back(x, y, brickWidth, brickHeight, rowColors[row % 3]);
+        }
+    }
+}
+
+void Game::SpawnPowerUp(float x, float y) {
+    float chance = (float)(rand() % 100) / 100.0f;
+    if (chance > powerUpSpawnChance) return;
+    
+    int typeIndex = rand() % 3;
+    Color colors[] = {GREEN, RED, YELLOW};
+    std::string types[] = {"ExpandPaddle", "ShrinkPaddle", "ExtraLife"};
+    
+    powerups.emplace_back(x, y, types[typeIndex], colors[typeIndex], powerUpDuration);
+}
+
+void Game::ApplyPowerUp(PowerUp& p) {
+    std::string type = p.GetType();
+    
+    if (type == "ExpandPaddle") {
+        if (paddle->GetWidth() < originalPaddleWidth * 1.8f) {
+            paddle->SetWidth(paddle->GetWidth() * 1.3f);
+            activeEffects["ExpandPaddle"] = true;
+            effectTimers["ExpandPaddle"] = powerUpDuration;
+        }
+    }
+    else if (type == "ShrinkPaddle") {
+        if (paddle->GetWidth() > originalPaddleWidth * 0.5f) {
+            paddle->SetWidth(paddle->GetWidth() * 0.7f);
+            activeEffects["ShrinkPaddle"] = true;
+            effectTimers["ShrinkPaddle"] = powerUpDuration;
+        }
+    }
+    else if (type == "ExtraLife") {
+        lives++;
+    }
+}
+
+void Game::UpdateEffects() {
+    for (auto it = effectTimers.begin(); it != effectTimers.end();) {
+        it->second--;
+        if (it->second <= 0) {
+            if (it->first == "ExpandPaddle") {
+                paddle->SetWidth(originalPaddleWidth);
+            }
+            else if (it->first == "ShrinkPaddle") {
+                paddle->SetWidth(originalPaddleWidth);
+            }
+            activeEffects.erase(it->first);
+            it = effectTimers.erase(it);
+        } else {
+            ++it;
         }
     }
 }
@@ -72,11 +131,25 @@ void Game::CheckCollisions() {
             if (CheckCollisionCircleRec(ball->GetPosition(), ball->GetRadius(), brick.GetRect())) {
                 brick.SetActive(false);
                 score += 10;
+                particles.Emit(brick.GetRect().x + brick.GetRect().width/2,
+              brick.GetRect().y + brick.GetRect().height/2,
+              brick.GetColor(), 15);
+                SpawnPowerUp(brick.GetRect().x + brick.GetRect().width/2,
+                            brick.GetRect().y + brick.GetRect().height/2);
                 Vector2 speed = ball->GetSpeed();
                 speed.y *= -1;
                 ball->SetSpeed(speed);
                 break;
             }
+        }
+    }
+    
+    for (auto it = powerups.begin(); it != powerups.end();) {
+        if (CheckCollisionRecs(paddleRect, it->rect)) {
+            ApplyPowerUp(*it);
+            it = powerups.erase(it);
+        } else {
+            ++it;
         }
     }
 }
@@ -109,10 +182,18 @@ void Game::CheckGameOver() {
 void Game::ResetGame() {
     lives = 3;
     score = 0;
+    originalPaddleWidth = 100;
+    activeEffects.clear();
+    effectTimers.clear();
+    powerups.clear();
     InitBricks();
     if (ball) {
         ball->SetPosition({(float)screenWidth / 2.0f, (float)screenHeight - 100.0f});
         ball->SetSpeed({2, -2});
+    }
+    if (paddle) {
+        paddle->SetWidth(originalPaddleWidth);
+        paddle->SetX((float)screenWidth / 2.0f - originalPaddleWidth / 2.0f);
     }
 }
 
@@ -125,8 +206,19 @@ void Game::UpdatePlaying() {
     if (IsKeyDown(KEY_LEFT)) paddle->MoveLeft(5);
     if (IsKeyDown(KEY_RIGHT)) paddle->MoveRight(5);
     
+    for (auto it = powerups.begin(); it != powerups.end();) {
+        it->Update();
+        if (!it->IsAlive()) {
+            it = powerups.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    
+    particles.Update();
     CheckCollisions();
     CheckGameOver();
+    UpdateEffects();
 }
 
 void Game::UpdateMenu() {
@@ -153,6 +245,8 @@ void Game::DrawPlaying() {
     if (ball) ball->Draw();
     if (paddle) paddle->Draw();
     for (auto& brick : bricks) brick.Draw();
+    for (auto& p : powerups) p.Draw();
+    particles.Draw();
     
     DrawText(TextFormat("Score: %d", score), 10, 10, 20, BLACK);
     DrawText(TextFormat("Lives: %d", lives), 10, 35, 20, BLACK);
@@ -200,6 +294,8 @@ void Game::Init() {
     
     ball = new Ball(Vector2{(float)screenWidth / 2.0f, (float)screenHeight - 100.0f}, Vector2{2, -2}, 10.0f);
     paddle = new Paddle((float)screenWidth / 2.0f - 50.0f, 550.0f, 100.0f, 20.0f);
+    paddle->SetScreenWidth(screenWidth); 
+    originalPaddleWidth = paddle->GetWidth();
     
     InitBricks();
     SetTargetFPS(60);
@@ -258,4 +354,5 @@ void Game::Shutdown() {
     delete ball;
     delete paddle;
     bricks.clear();
+    powerups.clear();
 }

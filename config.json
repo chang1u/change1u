@@ -3,5 +3,14 @@
     "ball": { "radius": 10, "speedX": 2, "speedY": -2 },
     "paddle": { "width": 100, "height": 20, "speed": 5, "y": 550 },
     "bricks": { "width": 90, "height": 25, "spacing": 5, "rows": 3, "cols": 8, "startY": 50 },
-    "game": { "initialLives": 3, "scorePerBrick": 10 }
+    "game": { "initialLives": 3, "scorePerBrick": 10 },
+    "powerups": {
+        "spawnChance": 0.3,
+        "duration": 600,
+        "types": [
+            { "name": "ExpandPaddle", "color": [0, 255, 0, 255], "effect": "expand" },
+            { "name": "ShrinkPaddle", "color": [255, 0, 0, 255], "effect": "shrink" },
+            { "name": "ExtraLife", "color": [255, 255, 0, 255], "effect": "life" }
+        ]
+    }
 }

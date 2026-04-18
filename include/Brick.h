@@ -14,6 +14,7 @@ public:
     bool IsActive() { return active; }
     void SetActive(bool a) { active = a; }
     Rectangle GetRect() { return rect; }
+    Color GetColor() { return color; }
 };
 
 #endif
