@@ -7,8 +7,7 @@
 #include "Brick.h"
 #include "PowerUp.h"
 #include "Particle.h"
-#include "NetworkManager.h"
-#include "NetworkTypes.h"
+#include "AsyncLoader.h"
 #include <vector>
 #include <string>
 #include <map>
@@ -18,13 +17,7 @@ enum class GameState {
     PLAYING,
     PAUSED,
     GAMEOVER,
-    NETWORK_WAIT
-};
-
-enum class NetworkRole {
-    NONE,
-    SERVER,
-    CLIENT
+    LOADING
 };
 
 class Game {
@@ -34,17 +27,13 @@ private:
     
     Ball* ball;
     Paddle* paddle1;
-    Paddle* paddle2;
     std::vector<Brick> bricks;
     std::vector<PowerUp> powerups;
     ParticleSystem particles;
     
     GameState currentState;
-    NetworkRole networkRole;
-    int lives1;
-    int lives2;
-    int score1;
-    int score2;
+    int lives;
+    int score;
     
     int brickRows;
     int brickCols;
@@ -53,10 +42,10 @@ private:
     float brickSpacing;
     float brickStartY;
     
-    NetworkManager networkManager;
-    NetGameState netGameState;
-    float remotePaddleX;
-    float interpolatedPaddleX;
+    AsyncLoader asyncLoader;
+    bool useNewTextures;
+    bool loadCancelled;
+    float loadingAnimationTime;
     
     std::string configPath;
     float powerUpSpawnChance;
@@ -75,21 +64,15 @@ private:
     void UpdateMenu();
     void UpdatePaused();
     void UpdateGameOver();
-    void UpdateNetworkWait();
+    void UpdateLoading();
     void DrawPlaying();
     void DrawMenu();
     void DrawPaused();
     void DrawGameOver();
-    void DrawNetworkWait();
+    void DrawLoading();
     void SpawnPowerUp(float x, float y);
     void ApplyPowerUp(PowerUp& p);
     void UpdateEffects();
-    
-    void StartServer();
-    void ConnectToServer(const std::string& ip);
-    void SendGameState();
-    void ReceiveGameState();
-    void ReceiveClientInput();
     
 public:
     Game();
