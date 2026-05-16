@@ -3,6 +3,9 @@
 #include <fstream>
 #include <iostream>
 #include <chrono>
+#include "PerformanceTest.h"  // 性能测试类头文件
+
+
 
 using json = nlohmann::json;
 
@@ -304,7 +307,12 @@ void Game::DrawPlaying() {
     }
     
     DrawText("P: pause", screenWidth - 80, screenHeight - 25, 15, DARKGRAY);
+    double fps = perfTest.GetFPS();
+    double frameTime = perfTest.GetLastFrameTime();
+    DrawText(TextFormat("FPS: %.1f", fps), 10, 60, 15, DARKGRAY);
+    DrawText(TextFormat("Frame: %.2f ms", frameTime), 10, 80, 12, DARKGRAY);
 }
+
 
 void Game::DrawMenu() {
     DrawText("BREAKOUT - MULTITHREADING", screenWidth / 2 - 180, screenHeight / 2 - 80, 30, BLUE);
@@ -369,7 +377,7 @@ void Game::Update() {
             currentState = GameState::PLAYING;
         }
     }
-
+    perfTest.BeginFrame(); 
     switch (currentState) {
         case GameState::MENU:
             UpdateMenu();
@@ -387,7 +395,7 @@ void Game::Update() {
             UpdateLoading();
             break;
     }
-    
+    // perfTest.EndFrame() is moved to Draw() so the full frame time is measured.
     if (currentState == GameState::PLAYING && IsKeyPressed(KEY_P)) {
         currentState = GameState::PAUSED;
     }
@@ -422,6 +430,7 @@ void Game::Draw() {
     }
     
     EndDrawing();
+    perfTest.EndFrame();
 }
 
 void Game::Shutdown() {
@@ -435,4 +444,5 @@ void Game::Shutdown() {
     }
     bricks.clear();
     powerups.clear();
+    perfTest.PrintFinalReport();
 }

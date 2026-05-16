@@ -11,16 +11,21 @@ struct Particle {
     float size;
     int life;
     int maxLife;
-    
-    Particle(float x, float y, float vx, float vy, Color c, float s, int l);
+    bool alive;
+
+    Particle();
+    void Reset(float x, float y, float vx, float vy, Color c, float s, int l);
     bool Update();
     void Draw();
 };
 
 class ParticleSystem {
 private:
-    std::vector<Particle> particles;
+    std::vector<Particle> pool; // object pool
+    std::vector<int> freeIndices;
+    size_t activeCount; // not strictly required, but helps reserve
 public:
+    ParticleSystem();
     void Emit(float x, float y, Color color, int count);
     void Update();
     void Draw();
