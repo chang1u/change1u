@@ -48,6 +48,17 @@ private:
     float loadingAnimationTime;
     
     std::string configPath;
+    std::string savePath;
+    int currentLevel;
+    int totalLevels;
+    bool hasSaveData;
+    int savedScore;
+    int savedLives;
+    int savedLevel;
+    int scorePerBrick;
+    std::vector<std::string> levelFiles;
+    std::vector<std::vector<int>> currentLevelLayout;
+    std::vector<Color> layoutColors;
     float powerUpSpawnChance;
     int powerUpDuration;
     float originalPaddleWidth;
@@ -73,6 +84,13 @@ private:
     void SpawnPowerUp(float x, float y);
     void ApplyPowerUp(PowerUp& p);
     void UpdateEffects();
+    void SaveGame();
+    bool LoadSavePreview();
+    void ContinueSavedGame();
+    void LoadDefaultConfig();
+    bool LoadLevelFromFile(const std::string& path);
+    void LoadLevel(int levelNumber);
+    void AdvanceToNextLevel();
     
 public:
     Game();

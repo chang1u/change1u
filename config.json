@@ -12,5 +12,10 @@
             { "name": "ShrinkPaddle", "color": [255, 0, 0, 255], "effect": "shrink" },
             { "name": "ExtraLife", "color": [255, 255, 0, 255], "effect": "life" }
         ]
-    }
+    },
+    "levels": [
+        "levels/level1.json",
+        "levels/level2.json",
+        "levels/level3.json"
+    ]
 }

@@ -2,6 +2,7 @@
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <iostream>
+#include <algorithm>
 #include <chrono>
 #include "PerformanceTest.h"  // 性能测试类头文件
 
@@ -17,7 +18,18 @@ Game::Game() {
     currentState = GameState::MENU;
     lives = 3;
     score = 0;
+    scorePerBrick = 10;
     configPath = "config.json";
+    savePath = "savegame.json";
+    currentLevel = 1;
+    totalLevels = 3;
+    hasSaveData = false;
+    savedScore = 0;
+    savedLives = 0;
+    savedLevel = 1;
+    levelFiles = {"levels/level1.json", "levels/level2.json", "levels/level3.json"};
+    currentLevelLayout.clear();
+    layoutColors.clear();
     powerUpSpawnChance = 0.3f;
     powerUpDuration = 600;
     originalPaddleWidth = 100;
@@ -30,36 +42,250 @@ Game::~Game() {
     Shutdown();
 }
 
+void Game::LoadDefaultConfig() {
+    screenWidth = 800;
+    screenHeight = 600;
+    brickWidth = 90;
+    brickHeight = 25;
+    brickSpacing = 5;
+    brickRows = 3;
+    brickCols = 8;
+    brickStartY = 50;
+    lives = 3;
+    scorePerBrick = 10;
+    powerUpSpawnChance = 0.3f;
+    powerUpDuration = 600;
+}
+
 void Game::LoadConfig(const std::string& path) {
     std::ifstream file(path);
-    json config = json::parse(file);
-    
-    screenWidth = config["window"]["width"];
-    screenHeight = config["window"]["height"];
-    
-    brickWidth = config["bricks"]["width"];
-    brickHeight = config["bricks"]["height"];
-    brickSpacing = config["bricks"]["spacing"];
-    brickRows = config["bricks"]["rows"];
-    brickCols = config["bricks"]["cols"];
-    brickStartY = config["bricks"]["startY"];
-    
-    lives = config["game"]["initialLives"];
-    
-    if (config.contains("powerups")) {
-        powerUpSpawnChance = config["powerups"]["spawnChance"];
-        powerUpDuration = config["powerups"]["duration"];
+    if (!file.is_open()) {
+        std::cerr << "配置文件未找到，使用默认设置。" << std::endl;
+        LoadDefaultConfig();
+        return;
     }
+
+    try {
+        json config = json::parse(file);
+
+        if (config.contains("window")) {
+            screenWidth = config["window"].value("width", screenWidth);
+            screenHeight = config["window"].value("height", screenHeight);
+        }
+        if (config.contains("bricks")) {
+            brickWidth = config["bricks"].value("width", brickWidth);
+            brickHeight = config["bricks"].value("height", brickHeight);
+            brickSpacing = config["bricks"].value("spacing", brickSpacing);
+            brickRows = config["bricks"].value("rows", brickRows);
+            brickCols = config["bricks"].value("cols", brickCols);
+            brickStartY = config["bricks"].value("startY", brickStartY);
+        }
+        if (config.contains("game")) {
+            lives = config["game"].value("initialLives", lives);
+            scorePerBrick = config["game"].value("scorePerBrick", scorePerBrick);
+        }
+        if (config.contains("powerups")) {
+            powerUpSpawnChance = config["powerups"].value("spawnChance", powerUpSpawnChance);
+            powerUpDuration = config["powerups"].value("duration", powerUpDuration);
+        }
+        if (config.contains("levels") && config["levels"].is_array()) {
+            levelFiles.clear();
+            for (auto& entry : config["levels"]) {
+                if (entry.is_string()) {
+                    levelFiles.push_back(entry.get<std::string>());
+                }
+            }
+            if (!levelFiles.empty()) {
+                totalLevels = (int)levelFiles.size();
+            }
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "配置文件格式错误，使用默认设置。错误: " << e.what() << std::endl;
+        LoadDefaultConfig();
+    }
+}
+
+bool Game::LoadLevelFromFile(const std::string& path) {
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        std::cerr << "关卡文件未找到: " << path << std::endl;
+        return false;
+    }
+
+    try {
+        json level = json::parse(file);
+        if (level.contains("width")) brickWidth = level["width"].get<float>();
+        if (level.contains("height")) brickHeight = level["height"].get<float>();
+        if (level.contains("spacing")) brickSpacing = level["spacing"].get<float>();
+        if (level.contains("startY")) brickStartY = level["startY"].get<float>();
+
+        currentLevelLayout.clear();
+        layoutColors.clear();
+
+        if (level.contains("colors") && level["colors"].is_array()) {
+            for (auto& colorEntry : level["colors"]) {
+                if (colorEntry.is_array() && colorEntry.size() >= 4) {
+                    layoutColors.emplace_back(Color{(unsigned char)colorEntry[0].get<int>(),
+                                                      (unsigned char)colorEntry[1].get<int>(),
+                                                      (unsigned char)colorEntry[2].get<int>(),
+                                                      (unsigned char)colorEntry[3].get<int>()});
+                }
+            }
+        }
+
+        if (level.contains("layout") && level["layout"].is_array()) {
+            for (auto& row : level["layout"]) {
+                if (!row.is_array()) continue;
+                std::vector<int> line;
+                for (auto& item : row) {
+                    line.push_back(item.get<int>());
+                }
+                currentLevelLayout.push_back(line);
+            }
+            brickRows = (int)currentLevelLayout.size();
+            brickCols = 0;
+            for (auto& row : currentLevelLayout) {
+                brickCols = std::max(brickCols, (int)row.size());
+            }
+            return !currentLevelLayout.empty();
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "关卡文件格式错误: " << path << ". 错误: " << e.what() << std::endl;
+        return false;
+    }
+    return false;
+}
+
+void Game::LoadLevel(int levelNumber) {
+    if (levelNumber < 1) {
+        levelNumber = 1;
+    }
+    if (levelNumber > totalLevels) {
+        levelNumber = totalLevels;
+    }
+    currentLevel = levelNumber;
+
+    bool loaded = LoadLevelFromFile(levelFiles[currentLevel - 1]);
+    if (!loaded) {
+        std::cerr << "使用默认关卡布局替代。" << std::endl;
+        currentLevelLayout.clear();
+        brickRows = 3;
+        brickCols = 8;
+        brickWidth = 90;
+        brickHeight = 25;
+        brickSpacing = 5;
+        brickStartY = 50;
+    }
+    InitBricks();
+}
+
+void Game::AdvanceToNextLevel() {
+    if (currentLevel < totalLevels) {
+        currentLevel++;
+        std::cout << "进入第 " << currentLevel << " 关。" << std::endl;
+        LoadLevel(currentLevel);
+        if (ball) {
+            ball->SetPosition({(float)screenWidth / 2.0f, (float)screenHeight - 100.0f});
+            ball->SetSpeed({2, -2});
+        }
+        if (paddle1) {
+            paddle1->SetWidth(originalPaddleWidth);
+            paddle1->SetX((float)screenWidth / 2.0f - originalPaddleWidth / 2.0f);
+        }
+        SaveGame();
+    } else {
+        currentState = GameState::GAMEOVER;
+    }
+}
+
+bool Game::LoadSavePreview() {
+    std::ifstream file(savePath);
+    if (!file.is_open()) {
+        return false;
+    }
+    try {
+        json saveData = json::parse(file);
+        savedScore = saveData.value("score", 0);
+        savedLives = saveData.value("lives", 3);
+        savedLevel = saveData.value("currentLevel", 1);
+        if (savedLevel < 1 || savedLevel > totalLevels) savedLevel = 1;
+        hasSaveData = true;
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "读档文件格式错误，忽略存档。错误: " << e.what() << std::endl;
+        hasSaveData = false;
+        return false;
+    }
+}
+
+void Game::ContinueSavedGame() {
+    score = savedScore;
+    lives = savedLives;
+    LoadLevel(savedLevel);
+    if (ball) {
+        ball->SetPosition({(float)screenWidth / 2.0f, (float)screenHeight - 100.0f});
+        ball->SetSpeed({2, -2});
+    }
+    if (paddle1) {
+        paddle1->SetWidth(originalPaddleWidth);
+        paddle1->SetX((float)screenWidth / 2.0f - originalPaddleWidth / 2.0f);
+    }
+    hasSaveData = false;
+    SaveGame();
+}
+
+void Game::SaveGame() {
+    json saveData;
+    saveData["score"] = score;
+    saveData["lives"] = lives;
+    saveData["currentLevel"] = currentLevel;
+
+    std::ofstream file(savePath);
+    if (!file.is_open()) {
+        std::cerr << "无法保存存档到: " << savePath << std::endl;
+        return;
+    }
+    file << saveData.dump(4);
+    file.close();
 }
 
 void Game::InitBricks() {
     bricks.clear();
+
+    if (!currentLevelLayout.empty()) {
+        brickRows = (int)currentLevelLayout.size();
+        brickCols = 0;
+        for (auto& row : currentLevelLayout) {
+            brickCols = std::max(brickCols, (int)row.size());
+        }
+    }
+
     float totalWidth = brickCols * brickWidth + (brickCols - 1) * brickSpacing;
     float startX = ((float)screenWidth - totalWidth) / 2.0f;
-    
+
+    if (!currentLevelLayout.empty()) {
+        Color defaultColors[] = {RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE};
+        for (int row = 0; row < (int)currentLevelLayout.size(); row++) {
+            for (int col = 0; col < (int)currentLevelLayout[row].size(); col++) {
+                int brickType = currentLevelLayout[row][col];
+                if (brickType <= 0) continue;
+
+                float x = startX + col * (brickWidth + brickSpacing);
+                float y = brickStartY + row * (brickHeight + brickSpacing);
+                Color color = defaultColors[(brickType - 1) % 6];
+                if (brickType - 1 < (int)layoutColors.size()) {
+                    color = layoutColors[brickType - 1];
+                }
+                bricks.emplace_back(x, y, brickWidth, brickHeight, color);
+            }
+        }
+        return;
+    }
+
+    float maxRows = std::min(brickRows, 3);
     if (useNewTextures) {
         Color rowColors[] = {PURPLE, VIOLET, MAGENTA};
-        for (int row = 0; row < brickRows && row < 3; row++) {
+        for (int row = 0; row < maxRows; row++) {
             for (int col = 0; col < brickCols; col++) {
                 float x = startX + col * (brickWidth + brickSpacing);
                 float y = brickStartY + row * (brickHeight + brickSpacing);
@@ -68,7 +294,7 @@ void Game::InitBricks() {
         }
     } else {
         Color rowColors[] = {RED, YELLOW, GREEN};
-        for (int row = 0; row < brickRows && row < 3; row++) {
+        for (int row = 0; row < maxRows; row++) {
             for (int col = 0; col < brickCols; col++) {
                 float x = startX + col * (brickWidth + brickSpacing);
                 float y = brickStartY + row * (brickHeight + brickSpacing);
@@ -97,7 +323,7 @@ void Game::CheckCollisions() {
         if (brick.IsActive()) {
             if (CheckCollisionCircleRec(ball->GetPosition(), ball->GetRadius(), brick.GetRect())) {
                 brick.SetActive(false);
-                score += 10;
+                score += scorePerBrick;
                 particles.Emit(brick.GetRect().x + brick.GetRect().width/2,
                               brick.GetRect().y + brick.GetRect().height/2,
                               brick.GetColor(), 15);
@@ -119,9 +345,11 @@ void Game::CheckGameOver() {
         lives--;
         if (lives <= 0) {
             currentState = GameState::GAMEOVER;
+            SaveGame();
         } else {
             ball->SetPosition({(float)screenWidth / 2.0f, (float)screenHeight - 100.0f});
             ball->SetSpeed({2, -2});
+            SaveGame();
         }
     }
     
@@ -133,7 +361,12 @@ void Game::CheckGameOver() {
         }
     }
     if (allGone) {
-        currentState = GameState::GAMEOVER;
+        if (currentLevel < totalLevels) {
+            AdvanceToNextLevel();
+        } else {
+            currentState = GameState::GAMEOVER;
+            SaveGame();
+        }
     }
 }
 
@@ -145,7 +378,10 @@ void Game::ResetGame() {
     activeEffects.clear();
     effectTimers.clear();
     powerups.clear();
-    InitBricks();
+    currentLevel = 1;
+    currentLevelLayout.clear();
+    layoutColors.clear();
+    LoadLevel(currentLevel);
     
     if (ball) {
         ball->SetPosition({(float)screenWidth / 2.0f, (float)screenHeight - 100.0f});
@@ -226,6 +462,9 @@ void Game::UpdatePlaying() {
         currentState = GameState::LOADING;
         return;
     }
+    if (IsKeyPressed(KEY_S)) {
+        SaveGame();
+    }
     
     ball->Move();
     ball->BounceEdge(screenWidth, screenHeight);
@@ -249,7 +488,15 @@ void Game::UpdatePlaying() {
 }
 
 void Game::UpdateMenu() {
-    if (IsKeyPressed(KEY_ENTER)) {
+    if (hasSaveData) {
+        if (IsKeyPressed(KEY_Y)) {
+            ContinueSavedGame();
+            currentState = GameState::PLAYING;
+        } else if (IsKeyPressed(KEY_N)) {
+            ResetGame();
+            currentState = GameState::PLAYING;
+        }
+    } else if (IsKeyPressed(KEY_ENTER)) {
         ResetGame();
         currentState = GameState::PLAYING;
     }
@@ -300,6 +547,8 @@ void Game::DrawPlaying() {
     
     DrawText(TextFormat("Score: %d", score), 10, 10, 20, BLACK);
     DrawText(TextFormat("Lives: %d", lives), 10, 35, 20, BLACK);
+    DrawText(TextFormat("Level: %d/%d", currentLevel, totalLevels), 10, 60, 20, BLACK);
+    DrawText("Press S to save game", 10, 85, 15, DARKGRAY);
     DrawText("Press L to load new textures (async)", screenWidth - 250, 10, 15, DARKGRAY);
     
     if (useNewTextures) {
@@ -309,16 +558,22 @@ void Game::DrawPlaying() {
     DrawText("P: pause", screenWidth - 80, screenHeight - 25, 15, DARKGRAY);
     double fps = perfTest.GetFPS();
     double frameTime = perfTest.GetLastFrameTime();
-    DrawText(TextFormat("FPS: %.1f", fps), 10, 60, 15, DARKGRAY);
-    DrawText(TextFormat("Frame: %.2f ms", frameTime), 10, 80, 12, DARKGRAY);
+    DrawText(TextFormat("FPS: %.1f", fps), 10, 110, 15, DARKGRAY);
+    DrawText(TextFormat("Frame: %.2f ms", frameTime), 10, 130, 12, DARKGRAY);
 }
 
 
 void Game::DrawMenu() {
     DrawText("BREAKOUT - MULTITHREADING", screenWidth / 2 - 180, screenHeight / 2 - 80, 30, BLUE);
-    DrawText("Press ENTER to start", screenWidth / 2 - 120, screenHeight / 2 - 20, 20, DARKGRAY);
-    DrawText("In game: Press L to load new textures", screenWidth / 2 - 160, screenHeight / 2 + 30, 20, DARKGRAY);
-    DrawText("The game stays responsive during loading!", screenWidth / 2 - 180, screenHeight / 2 + 70, 15, GREEN);
+    if (hasSaveData) {
+        DrawText("Press Y to continue saved game", screenWidth / 2 - 170, screenHeight / 2 - 20, 20, DARKGRAY);
+        DrawText(TextFormat("Saved progress: Level %d, Score %d, Lives %d", savedLevel, savedScore, savedLives), screenWidth / 2 - 220, screenHeight / 2 + 10, 20, DARKGRAY);
+        DrawText("Press N to start a new game", screenWidth / 2 - 170, screenHeight / 2 + 40, 20, DARKGRAY);
+    } else {
+        DrawText("Press ENTER to start", screenWidth / 2 - 120, screenHeight / 2 - 20, 20, DARKGRAY);
+    }
+    DrawText("In game: Press L to load new textures", screenWidth / 2 - 160, screenHeight / 2 + 80, 20, DARKGRAY);
+    DrawText("The game stays responsive during loading!", screenWidth / 2 - 180, screenHeight / 2 + 110, 15, GREEN);
 }
 
 void Game::DrawPaused() {
@@ -349,7 +604,8 @@ void Game::DrawGameOver() {
 
 void Game::Init() {
     LoadConfig(configPath);
-    
+    LoadSavePreview();
+
     InitWindow(screenWidth, screenHeight, "Breakout - Multithreading Demo");
     
     ball = new Ball(Vector2{(float)screenWidth / 2.0f, (float)screenHeight - 100.0f}, 
@@ -359,7 +615,9 @@ void Game::Init() {
     
     originalPaddleWidth = paddle1->GetWidth();
     
-    InitBricks();
+    if (!hasSaveData) {
+        LoadLevel(currentLevel);
+    }
     SetTargetFPS(60);
 }
 
